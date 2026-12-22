@@ -1,10 +1,7 @@
 # Uccle source data
 
 `Uccle_31_08_26.csv` contains 49,186 unique consecutive daily rows from
-1892-01-01 through 2026-08-31, with DAY, TX, TN and RR columns. The older
-observations through 2023-10-17 are preserved. The extension uses the supplied
-Meteostat export for 2024 (one missing day filled from Meteociel), and
-Meteociel for the other added dates. New RR values remain unavailable.
+1892-01-01 through 2026-08-31, with DAY, TX, TN and RR columns. 
 
 `research.data.load_summaries()` derives means, maxima and minima for complete
 seasonal or monthly blocks. No temperature imputation or new homogenization
