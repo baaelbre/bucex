@@ -8,29 +8,25 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SOURCE = 'research/data/Uccle_summaries.csv'
 
 
-def load_summaries(source=DEFAULT_SOURCE, *, frequency='seasonal'):
+def load_summaries(source=DEFAULT_SOURCE):
     """Return one complete, ordered series of precomputed block-end observations."""
-    if frequency not in {'seasonal', 'monthly'}:
-        raise ValueError('frequency must be seasonal or monthly.')
     path = Path(source)
     if not path.is_absolute():
         path = ROOT / path
     data = pd.read_csv(path, parse_dates=['date'])
-    required = {'frequency', 'date', *SERIES}
+    required = {'date', *SERIES}
     if set(data.columns) != required:
         raise ValueError(f'Expected summary columns: {sorted(required)}.')
-    if not data['frequency'].isin({'seasonal', 'monthly'}).all():
-        raise ValueError('Unknown temporal frequency in summary CSV.')
-    block = data.loc[data['frequency'] == frequency, ['date', *SERIES]]
+    block = data.loc[:, ['date', *SERIES]]
     if block.empty or block['date'].isna().any():
-        raise ValueError(f'No valid {frequency} summaries in {path}.')
+        raise ValueError(f'No valid seasonal summaries in {path}.')
     block = block.set_index('date').sort_index()
     index = block.index
     if not index.is_unique or not index.is_month_end.all():
         raise ValueError('Block-end dates must be unique calendar month ends.')
-    if frequency == 'seasonal' and not index.month.isin((2, 5, 8, 11)).all():
+    if not index.month.isin((2, 5, 8, 11)).all():
         raise ValueError('Seasonal block ends must be February, May, August or November.')
-    offset = pd.offsets.MonthEnd() if frequency == 'monthly' else pd.offsets.QuarterEnd(startingMonth=11)
+    offset = pd.offsets.QuarterEnd(startingMonth=11)
     expected = pd.date_range(index[0], index[-1], freq=offset)
     if not index.equals(expected):
         raise ValueError('Non-consecutive block-end dates in summary CSV.')
@@ -46,8 +42,6 @@ def load_summaries(source=DEFAULT_SOURCE, *, frequency='seasonal'):
     return block.loc[:, list(SERIES)]
 
 
-def phase_labels(index, frequency='seasonal'):
-    if frequency == 'monthly':
-        return [d.strftime('%b') for d in index[:12]]
+def phase_labels(index):
     mapping = {2: 'DJF', 5: 'MAM', 8: 'JJA', 11: 'SON'}
     return [mapping[d.month] for d in index[:4]]

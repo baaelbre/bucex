@@ -1,5 +1,9 @@
 # Reproducing the paper
 
+Replace the existing `research/` folder with this one (keep the old folder
+elsewhere if you need to reproduce previous runs). Do not merge old entry points
+or reuse output directories from incompatible fits.
+
 Run from the source-release root after `python -m pip install -e '.[research]'`.
 This folder uses the public BUCEX API for model construction, fitting, prior
 sampling, diagnostics, forecasts, risks and native plotting. It contains no
@@ -21,7 +25,7 @@ python -m research.paper --profile screen --jobs 4 --workers 2
 The last command uses up to eight chain workers, plus orchestration/plotting
 processes. Increase concurrency only within your CPU and memory allocation.
 For a publication run use `--profile paper --jobs 2 --workers 4` as an example
-of the same eight-worker budget. The full plan contains five structural
+of the same eight-worker budget. The full plan contains three structural
 analyses, 23 pooled sensitivities, nine private sensitivities, main/recent
 validation, a pre-2019 refit and prior calibration. `--groups` selects any
 subset: `analyses sensitivity private_sensitivity validation pre2019 priors`.
@@ -33,30 +37,25 @@ completed suite as successful. Reruns reuse compatible completed fits; an
 interrupted chain is restarted, not resumed. Comparison plots are generated
 explicitly after the selected fits finish (commands below).
 
-## Five required analyses
+## Three seasonal analyses
 
 | JSON configuration | Blocks | Observation dispersion | Innovation priors |
 |---|---|---|---|
 | `main.json` | seasons | repeats by season | shared half-normal scales |
-| `monthly.json` | months | repeats by month | shared half-normal scales |
 | `private.json` | seasons | repeats by season | private fixed Normal SDs |
 | `constant_dispersion.json` | seasons | constant per response | shared half-normal scales |
-| `monthly_constant_dispersion.json` | months | constant per response | private fixed Normal SDs |
 
 Run them independently:
 
 ```bash
 python -m research.main --profile screen --workers 2
-python -m research.monthly --profile screen --workers 2
 python -m research.private --profile screen --workers 2
 python -m research.constant_dispersion --profile screen --workers 2
-python -m research.monthly_constant_dispersion --profile screen --workers 2
 ```
 
-The monthly/constant-dispersion/private comparison reproduces that structure
-of the original manuscript using the **current Normal priors and corrected
-sampler**. It is not a byte-for-byte reconstruction of the original lasso
-prior or uncorrected inference procedure.
+The three seasonal analyses compare shared versus private innovation priors
+and seasonal versus constant observation dispersion. All use the same
+precomputed series and current Normal priors and corrected sampler.
 
 `main.json` is the reference; other files use `extends` plus nested overrides.
 Configurations are validated and their resolved values saved. Unknown keys
@@ -81,14 +80,6 @@ All these values are editable in JSON. They are run settings, not convergence
 claims or a guarantee of a particular wall-clock time. The pre-2019 and
 optional linear-benchmark smoke commands retain their actual training dates
 while reducing iterations. Validation smoke uses an early artificial origin.
-
-Monthly calibration uses `.1/sqrt(3)` for level, `.0003832923311016883` for
-slope and `.1` for seasonal innovations; initial-rate SD becomes `.01/3`.
-The slope value equates integrated slope variance at 30 years using
-`S(h)=h*(h-1)*(2*h-1)/6` and `A_beta_monthly=.002*sqrt(S(120)/S(360))`.
-Matching at one horizon does not make the entire monthly and seasonal prior
-processes identical. Monthly and seasonal extrema also describe different
-events: an August threshold probability is not a JJA threshold probability.
 
 ## Sensitivity settings
 
@@ -138,10 +129,9 @@ private hyperpriors. No automatic “optimal” calibration is selected.
 # Rebuild figures from stored draws, without rerunning MCMC.
 python -m research.figures results/main/screen
 
-# Compare the five independently completed analyses.
+# Compare the three independently completed seasonal analyses.
 python -m research.compare results/main/screen results/private/screen \
-  results/monthly/screen results/constant_dispersion/screen \
-  results/monthly_constant_dispersion/screen --output results/comparisons
+  results/constant_dispersion/screen --output results/comparisons
 ```
 
 When using `research.paper`, prefix these paths with `results/paper_suite/`.
@@ -250,8 +240,8 @@ into the package.
 ## Data and publication provenance
 
 All observations are stored in the single precomputed `data/Uccle_summaries.csv`
-(539 complete seasons, MAM 1892–SON 2026; 1,619 complete months). The loader
-filters by frequency, validates the block-end calendar, and rejects missing
+(539 complete seasons, MAM 1892–SON 2026). The loader
+validates the block-end calendar and rejects missing
 or incomplete interior blocks. It does not derive summaries from daily data.
 See `data/README.md` and `data/SOURCES.md` for provenance and access terms.
 The software license does not relicense the observations; do not commit or

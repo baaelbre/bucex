@@ -34,7 +34,7 @@ def _keys(value, allowed, label):
 def validate(c):
     _keys(c, ('name', 'description', 'data', 'model', 'priors', 'pooling', 'profiles', 'laplace',
               'forecast_years', 'risk_thresholds', 'return_years', 'validation', 'plot', 'seed'), 'top-level')
-    _keys(c['data'], ('source', 'frequency', 'series', 'start', 'end'), 'data')
+    _keys(c['data'], ('source', 'series', 'start', 'end'), 'data')
     _keys(c['model'], ('period', 'level', 'slope', 'seasonal', 'seasonal_scale', 'scale_prior_sd', 'steps_per_year'), 'model')
     _keys(c['priors'], ('initial_level_sd', 'initial_slope_sd', 'initial_seasonal_sd', 'level_sd', 'slope_sd', 'seasonal_sd', 'variance_shape', 'variance_scale', 'xi_sd'), 'priors')
     _keys(c['profiles'], ('smoke', 'screen', 'paper'), 'profiles')
@@ -47,10 +47,8 @@ def validate(c):
         raise ValueError('pooling must be shared or private (fixed Normal SDs).')
     if any(s not in SERIES for s in c['data']['series']) or len(set(c['data']['series'])) != len(c['data']['series']):
         raise ValueError('Unknown or duplicate temperature summary.')
-    if c['model']['period'] != (4 if c['data']['frequency'] == 'seasonal' else 12):
-        raise ValueError('The paper calendar and model period must agree.')
-    if c['model']['steps_per_year'] != c['model']['period']:
-        raise ValueError('Paper steps_per_year must match the aggregation frequency.')
+    if c['model']['period'] != 4 or c['model']['steps_per_year'] != 4:
+        raise ValueError('Seasonal research requires period=4 and steps_per_year=4.')
     for s, r in c['risk_thresholds'].items():
         _keys(r, ('threshold', 'tail', 'month'), 'risk '+s)
     if c['forecast_years'] <= 0 or c['validation']['years'] <= 0:

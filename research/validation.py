@@ -34,7 +34,7 @@ def _latex(table, destination):
 
 def validate_origins(config, *, profile='screen', output=Path('results/validation'), recent=False, workers=None, origin=None):
     settings = config['profiles'][profile]
-    data = load_summaries(config['data']['source'], frequency=config['data']['frequency'])[config['data']['series']]
+    data = load_summaries(config['data']['source'])[config['data']['series']]
     origins = [origin] if origin else config['validation']['recent_origins' if recent else 'origins']
     if profile == 'smoke':
         origins = [str(data.index[settings['max_blocks']-1].date())]

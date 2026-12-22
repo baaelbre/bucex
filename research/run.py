@@ -9,7 +9,7 @@ import bucex as bx
 from .configuration import CONFIG, build_model, load_config
 from .data import ROOT, load_summaries
 
-ANALYSES = ('main', 'monthly', 'private', 'constant_dispersion', 'monthly_constant_dispersion')
+ANALYSES = ('main', 'private', 'constant_dispersion')
 
 
 def export_fit(fit, output, settings, *, include_paths=False):
@@ -34,7 +34,7 @@ def run(config, *, profile='screen', output=None, workers=None, chain_id=None,
             raise ValueError('Channel is absent from this configuration.')
         config = json.loads(json.dumps(config))
         config['data']['series'] = [channel]
-    data = load_summaries(config['data']['source'], frequency=config['data']['frequency'])
+    data = load_summaries(config['data']['source'])
     data = data[config['data']['series']]
     if config['data'].get('start'):
         data = data.loc[config['data']['start']:]

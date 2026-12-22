@@ -1,33 +1,24 @@
-# Single precomputed Uccle temperature input
+# Uccle seasonal temperature input
 
-The research runners read `Uccle_summaries.csv` directly. No daily record or
-aggregation script is needed. The CSV contains the following columns:
+The only research data file is `Uccle_summaries.csv`, read directly. There are
+539 complete meteorological seasons, MAM 1892–SON 2026, with four observations
+per year. The initial incomplete winter is omitted. Each row has:
 
-- `frequency`: `seasonal` (period 4) or `monthly` (period 12).
-- `date`: last day of the block (DJF ends in February; the next seasons
-  end in May, August and November).
-- `TXm, TNm, TXx, TXn, TNx, TNn`, in °C, all six response variables.
+`date,TXm,TNm,TXx,TXn,TNx,TNn`
 
-There are **539 complete seasons** (MAM 1892–SON 2026) and **1,619 complete
-months** (January 1892–November 2026). The incomplete first DJF is omitted.
-The main model reads the seasonal rows; the monthly sensitivity reads the
-monthly rows. Both use the same file and retain their original modelling
-specification.
+The date is the block end (February, May, August or November); all temperature
+summaries are in °C. There is no daily input or runtime aggregation.
 
-Historical values derive from the original RMI daily record up to September
-2023 for months and JJA 2023 for complete seasons. All later summaries are
-obtained from the official KMI/RMI climatological reports, replacing the
-mixed Meteostat/Meteociel extension. Mid-month source changes are avoided.
-See [SOURCES.md](SOURCES.md) for precise extraction and validation details.
+The first 526 seasonal rows derive from the original RMI daily data and are
+unchanged. The remaining 13 seasons (SON 2023–SON 2026) use official KMI/RMI
+climatological reports. See [SOURCES.md](SOURCES.md) for extraction,
+verification and precise source URLs.
 
-The default data path is configured in `research/config/main.json`. To keep
-the previous manuscript endpoint when comparing revised fits, add
-`"end": "2026-08-31"` to the `data` section for the fit; the CSV itself retains
-all complete available periods through November 2026. A new endpoint changes
-the fit and also the available validation data.
+The default data path in `research/config/main.json` is this file. To fit
+through the earlier manuscript endpoint, set `data.end` to `2026-08-31`.
+The supplied private research CSV is not covered by the software MIT licence.
+Keep it out of Git/public distributions pending KMI's redistribution permission.
 
-**Private research input:** the data are not covered by the MIT software
-license. This file is present in the private research ZIP but excluded from
-normal Git additions and source distributions until redistribution rights
-are confirmed. Public code users can place an authorized file with the same
-schema at this path.
+The local ignore rule prevents accidental additions of this data file. If
+building a public source distribution from an older checkout, also exclude
+`research/data/Uccle_summaries.csv` in the root `MANIFEST.in`.

@@ -18,8 +18,6 @@ def main():
     p.add_argument('--workers', type=int)
     args = p.parse_args()
     c = load_config(args.config)
-    if c['data']['frequency'] != 'seasonal':
-        raise ValueError('This analysis is explicitly a seasonal forecast.')
     # Smoke reduces iterations but still fits only data available at MAM 2019.
     c['profiles'][args.profile]['max_blocks'] = None
     fit, root = run(c, profile=args.profile, output=args.output/args.profile,

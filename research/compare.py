@@ -1,4 +1,4 @@
-"""Compare completed main/monthly/private/dispersion analyses without refitting."""
+"""Compare completed seasonal main/private/constant-dispersion analyses without refitting."""
 import argparse
 from pathlib import Path
 import numpy as np
@@ -17,6 +17,8 @@ def main():
     if len(fits)!=len(args.runs):raise ValueError('Run labels must be unique.')
     names=list(next(iter(fits.values())).channels)
     if any(list(f.channels)!=names for f in fits.values()):raise ValueError('Compared fits need the same response names.')
+    if any(c.model.period != 4 for f in fits.values() for c in f.channels.values()):
+        raise ValueError('Compare only seasonal fits (period=4).')
     style();args.output.mkdir(parents=True,exist_ok=True)
     config=load_config()
     import matplotlib.pyplot as plt
@@ -25,7 +27,6 @@ def main():
         fig,axes=panels(names)
         for name,ax in zip(names,axes):
             for i,(label,f) in enumerate(fits.items()):
-                if kind=='cycle' and f[name].model.period!=4:continue
                 bx.plot(f,channel=name,type=kind,ax=ax,color=plt.get_cmap('tab10')(i),label=label)
         fig.legend(*axes[0].get_legend_handles_labels(),loc='outside lower center',ncol=3,fontsize=7)
         savefig(fig,args.output/'figures','comparison_'+kind,config)

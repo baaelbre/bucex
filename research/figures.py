@@ -60,7 +60,7 @@ def exploratory(fit, config, folder):
     fig, axes = panels(names)
     for name, ax in zip(names, axes):
         c = fit[name]
-        labels = phase_labels(c.index, config['data']['frequency'])
+        labels = phase_labels(c.index)
         palette = plt.get_cmap('viridis')(np.linspace(.1, .85, c.model.period))
         for phase in range(c.model.period):
             ids = np.arange(len(c.y))[np.arange(len(c.y)) % c.model.period == phase]
@@ -87,6 +87,8 @@ def subset_prediction(pred, mask):
 
 
 def generate(fit, config, output, settings):
+    if any(c.model.period != 4 for c in fit.channels.values()):
+        raise ValueError('This research figure workflow accepts only seasonal fits (period=4).')
     style()
     output, names = Path(output), list(fit.channels)
     folder = output/'figures'
@@ -98,13 +100,13 @@ def generate(fit, config, output, settings):
         fig, axes = panels(names)
         for name, ax in zip(names, axes):
             bx.plot(fit, channel=name, type=kind, ax=ax, interval=interval,
-                    phase_labels=phase_labels(fit[name].index, config['data']['frequency']))
+                    phase_labels=phase_labels(fit[name].index))
             if kind in {'level','slope','cycle'}:
                 ax.set_ylabel({'level':'Level (°C)','slope':'Rate (°C per decade)','cycle':'Seasonal component (°C)'}[kind])
         if kind == 'cycle':
             axes[0].legend(fontsize=8)
         savefig(fig, folder, kind, config)
-    labels = phase_labels(next(iter(fit.channels.values())).index, config['data']['frequency'])
+    labels = phase_labels(next(iter(fit.channels.values())).index)
     fig, axes = panels(names)
     for name, ax in zip(names, axes):
         for phase, label in enumerate(labels):
