@@ -1,37 +1,49 @@
-"""Build all six summaries from complete daily blocks, with no hidden imputation."""
+"""Read the precomputed Uccle summaries; no daily data or aggregation required."""
 from pathlib import Path
 import numpy as np
 import pandas as pd
 
 SERIES = ('TXm', 'TNm', 'TXx', 'TXn', 'TNx', 'TNn')
 ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SOURCE = 'research/data/Uccle_summaries.csv'
 
 
-def load_summaries(source='research/data/Uccle_31_08_26.csv', *, frequency='seasonal'):
-    path = Path(source)
-    if not path.is_absolute():
-        path = ROOT/path
-    daily = pd.read_csv(path, parse_dates=['DAY']).set_index('DAY').sort_index()
-    if not daily.index.is_unique or not daily.index.equals(pd.date_range(daily.index.min(), daily.index.max())):
-        raise ValueError('Daily observations must be unique and consecutive.')
-    if not np.isfinite(daily[['TX', 'TN']].to_numpy()).all():
-        raise ValueError('Missing daily temperatures require an explicit data decision; no automatic imputation.')
+def load_summaries(source=DEFAULT_SOURCE, *, frequency='seasonal'):
+    """Return one complete, ordered series of precomputed block-end observations."""
     if frequency not in {'seasonal', 'monthly'}:
         raise ValueError('frequency must be seasonal or monthly.')
-    months = 3 if frequency == 'seasonal' else 1
-    rule = 'QS-DEC' if months == 3 else 'MS'
-    rows = []
-    groups = list(daily.resample(rule))
-    for number, (start, block) in enumerate(groups):
-        end = start+pd.DateOffset(months=months)-pd.Timedelta(days=1)
-        expected = pd.date_range(start, end)
-        if not block.index.equals(expected):
-            if number not in {0, len(groups)-1}:
-                raise ValueError(f'Incomplete interior block beginning {start}.')
-            continue  # Omit incomplete boundary blocks, including DJF 1892.
-        rows.append(dict(date=end, TXm=block.TX.mean(), TNm=block.TN.mean(),
-            TXx=block.TX.max(), TXn=block.TX.min(), TNx=block.TN.max(), TNn=block.TN.min()))
-    return pd.DataFrame(rows).set_index('date').loc[:, list(SERIES)]
+    path = Path(source)
+    if not path.is_absolute():
+        path = ROOT / path
+    data = pd.read_csv(path, parse_dates=['date'])
+    required = {'frequency', 'date', *SERIES}
+    if set(data.columns) != required:
+        raise ValueError(f'Expected summary columns: {sorted(required)}.')
+    if not data['frequency'].isin({'seasonal', 'monthly'}).all():
+        raise ValueError('Unknown temporal frequency in summary CSV.')
+    block = data.loc[data['frequency'] == frequency, ['date', *SERIES]]
+    if block.empty or block['date'].isna().any():
+        raise ValueError(f'No valid {frequency} summaries in {path}.')
+    block = block.set_index('date').sort_index()
+    index = block.index
+    if not index.is_unique or not index.is_month_end.all():
+        raise ValueError('Block-end dates must be unique calendar month ends.')
+    if frequency == 'seasonal' and not index.month.isin((2, 5, 8, 11)).all():
+        raise ValueError('Seasonal block ends must be February, May, August or November.')
+    offset = pd.offsets.MonthEnd() if frequency == 'monthly' else pd.offsets.QuarterEnd(startingMonth=11)
+    expected = pd.date_range(index[0], index[-1], freq=offset)
+    if not index.equals(expected):
+        raise ValueError('Non-consecutive block-end dates in summary CSV.')
+    try:
+        block = block.apply(pd.to_numeric, errors='raise')
+    except (ValueError, TypeError) as exc:
+        raise ValueError('Temperature summaries must be numeric.') from exc
+    if not np.isfinite(block.to_numpy()).all():
+        raise ValueError('Non-finite temperature summaries; no automatic imputation.')
+    if ((block.TXn > block.TXm) | (block.TXm > block.TXx) |
+        (block.TNn > block.TNm) | (block.TNm > block.TNx)).any():
+        raise ValueError('Summary means must lie between their corresponding extremes.')
+    return block.loc[:, list(SERIES)]
 
 
 def phase_labels(index, frequency='seasonal'):

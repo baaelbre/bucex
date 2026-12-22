@@ -208,8 +208,8 @@ python -m research.validation --profile screen --origin 1996-11-30 \
 ```
 
 Main origins are SON 1956, 1976 and 1996, with 30-year forecasts and no updates
-using held-out observations. The windows contain 120, 120 and 119 observed
-blocks; the last ends in JJA 2026. Recent origins are SON 2015 and SON 2020.
+using held-out observations. With the updated record through SON 2026 the
+three windows each contain 120 observed seasonal blocks. Recent origins are SON 2015 and SON 2020.
 Outputs include:
 
 - Coverage at 90%, 95% and 99%, interval widths and counts of misses in each direction.
@@ -249,11 +249,13 @@ into the package.
 
 ## Data and publication provenance
 
-The loader produces 538 complete seasonal blocks (MAM 1892–JJA 2026) or 1,616
-complete months. It omits the incomplete first winter and rejects incomplete
-interior blocks rather than silently changing the clock. See `data/README.md`
-and `data/SOURCES.md` for the supplied record and its provenance. The software
-license does not relicense the observations.
+All observations are stored in the single precomputed `data/Uccle_summaries.csv`
+(539 complete seasons, MAM 1892–SON 2026; 1,619 complete months). The loader
+filters by frequency, validates the block-end calendar, and rejects missing
+or incomplete interior blocks. It does not derive summaries from daily data.
+See `data/README.md` and `data/SOURCES.md` for provenance and access terms.
+The software license does not relicense the observations; do not commit or
+redistribute the private CSV without permission.
 
 Full production fits must be rerun and assessed before updating scientific
 results. Release smoke tests are execution checks only. Keep the saved fits,

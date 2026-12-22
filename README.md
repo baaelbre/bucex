@@ -1,29 +1,21 @@
 # BUCEX 1.0.0
 
-**Bayesian structural time series for environmental means and extremes.**
+**Bayesian structural time series for (environmental) means and extremes.**
 BUCEX combines additive latent components with Gaussian or generalized
-extreme-value (GEV) observations. Fit an individual response first, then use
-named channels when several responses should share innovation-prior scales.
-The observations retain their Gaussian or extreme-value distribution.
+extreme-value (GEV) observations. It's both possible to fit univariate series as well as related series
+via a pooling approach: since the original application was the bulk and both tails of the seasonal temperature distribution,
+we allow these series to inform each other via the innovation prior. We call these different, related (Gaussian or GEV) responses "channels".
 
-The package uses a non-centred state representation. Gaussian paths use FFBS;
-GEV paths use a Laplace/FFBS proposal with a Metropolis–Hastings correction.
-Posterior simulation targets the specified model; finite chains still require
-convergence and Monte Carlo error assessment.
+The package uses standard a non-centred state representation since the application is on climatic time series. Gaussian paths use FFBS;
+whereas GEV paths use a Laplace/FFBS proposal that we correct with a Metropolis–Hastings correction.
+Inference is fully Bayesian and works with a block Gibbs sampler: always check convergence and MC errors.
 
 ## Install
 
-Python 3.10 or later. From this source release:
+You'll need Python 3.10 or later. From this source release:
 
 ```bash
-python -m pip install '.[plot]'
-```
-
-For the paper workflows and editable development:
-
-```bash
-python -m pip install -e '.[research,dev]'
-python -m unittest discover -s tests -v
+python -m pip install -e .
 ```
 
 NumPy, SciPy, pandas and threadpoolctl are core dependencies. Matplotlib is

@@ -2,7 +2,7 @@
   "name": "main",
   "description": "Seasonal Gaussian/GEV channels with shared half-normal innovation scales.",
   "data": {
-    "source": "research/data/Uccle_31_08_26.csv",
+    "source": "research/data/Uccle_summaries.csv",
     "frequency": "seasonal",
     "series": [
       "TXm",
