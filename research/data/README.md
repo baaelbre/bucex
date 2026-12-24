@@ -1,24 +1,14 @@
 # Uccle seasonal temperature input
 
-The only research data file is `Uccle_summaries.csv`, read directly. There are
-539 complete meteorological seasons, MAM 1892–SON 2026, with four observations
-per year. The initial incomplete winter is omitted. Each row has:
+The private project contains one input file, `Uccle_summaries.csv`, with 539 complete seasons from MAM 1892 through SON 2026. The first incomplete winter is omitted. Each block ends on the last day of February, May, August or November. The loader requires an uninterrupted quarterly calendar.
 
-`date,TXm,TNm,TXx,TXn,TNx,TNn`
+| Columns | Definition |
+|---|---|
+| `date` | Last day of the season |
+| `TXm`, `TNm` | Mean daily maximum and minimum temperatures |
+| `TXx`, `TNx` | Highest daily maximum and minimum temperatures |
+| `TXn`, `TNn` | Lowest daily maximum and minimum temperatures |
 
-The date is the block end (February, May, August or November); all temperature
-summaries are in °C. There is no daily input or runtime aggregation.
+Temperatures are in °C. All seasonal summaries are precomputed. The last row is dated 2026-11-30. See [SOURCES.md](SOURCES.md) for provenance.
 
-The first 526 seasonal rows derive from the original RMI daily data and are
-unchanged. The remaining 13 seasons (SON 2023–SON 2026) use official KMI/RMI
-climatological reports. See [SOURCES.md](SOURCES.md) for extraction,
-verification and precise source URLs.
-
-The default data path in `research/config/main.json` is this file. To fit
-through the earlier manuscript endpoint, set `data.end` to `2026-08-31`.
-The supplied private research CSV is not covered by the software MIT licence.
-Keep it out of Git/public distributions pending KMI's redistribution permission.
-
-The local ignore rule prevents accidental additions of this data file. If
-building a public source distribution from an older checkout, also exclude
-`research/data/Uccle_summaries.csv` in the root `MANIFEST.in`.
+The observations have separate access terms. Keep the CSV and the private project ZIP out of public releases. The source distribution and Python wheel exclude the CSV.

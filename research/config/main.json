@@ -44,6 +44,16 @@
       "check_draws": 30,
       "max_blocks": 36
     },
+    "pilot": {
+      "draws": 1200,
+      "warmup": 400,
+      "chains": 4,
+      "workers": 4,
+      "predictive_draws": 3000,
+      "prior_draws": 5000,
+      "check_draws": 300,
+      "max_blocks": null
+    },
     "screen": {
       "draws": 1000,
       "warmup": 1000,
@@ -57,6 +67,16 @@
     "paper": {
       "draws": 4000,
       "warmup": 2000,
+      "chains": 4,
+      "workers": 4,
+      "predictive_draws": 50000,
+      "prior_draws": 50000,
+      "check_draws": 2000,
+      "max_blocks": null
+    },
+    "final": {
+      "draws": 8000,
+      "warmup": 4000,
       "chains": 4,
       "workers": 4,
       "predictive_draws": 50000,
@@ -133,5 +153,6 @@
     "dpi": 180,
     "interval": 0.95
   },
-  "seed": 10001
+  "seed": 10001,
+  "slope_update": "joint"
 }

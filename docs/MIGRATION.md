@@ -1,9 +1,6 @@
-# Migration to the publication API
+# BUCEX 1.0.1
 
-The publication release is numbered **1.0.0**. The earlier 1.9.x versions were
-research snapshots; their version numbers do not imply compatibility or a
-feature superset in this release. Keep original snapshots with their original
-results if reproducing an earlier analysis.
+Use a fresh source directory for the seasonal suite. The default `MCMC` setting is `slope_update="joint"`. The likelihood and priors have the same definitions, while the additional update changes random-number consumption. Results from other sampler settings should be kept separate.
 
 | Earlier pattern | Publication API |
 |---|---|

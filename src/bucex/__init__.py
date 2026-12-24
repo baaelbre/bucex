@@ -13,7 +13,7 @@ from .serialization import load, save, register_type
 from .plots import plot, register_plot
 from .risk import window_risk, block_extremes
 
-__version__ = '1.0.0'
+from ._version import __version__
 __all__ = [
     'Component', 'ComponentBlock', 'Innovation', 'Regression', 'Cycle', 'Constant', 'Latent',
     'compile_model', 'compile_parameter', 'register_type', 'register_plot', 'Model', 'Channel', 'MultiSeriesModel', 'LocalLevel', 'LocalLinearTrend',

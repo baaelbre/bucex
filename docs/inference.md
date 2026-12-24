@@ -131,3 +131,27 @@ Murray, Adams & MacKay (2010), [Elliptical slice sampling](https://proceedings.m
 Neal (2003), *Annals of Statistics* 31, 705–767;
 Vehtari et al. (2021), *Bayesian Analysis* 16, 667–718.
 See also the [Stan diagnostic definitions](https://mc-stan.org/docs/reference-manual/analysis.html).
+
+## Joint initial slope update
+
+In BUCEX 1.0.1, `MCMC(slope_update="joint")` is the default. The sampler retains its full innovations sweep and ordinary coefficient and observation updates. It then updates the following coordinates together before drawing the shared scales.
+
+- The time-zero level and slope of one channel.
+- A normalized sum of standardized level innovations for each interval.
+- A normalized sum of standardized slope innovations for each interval.
+
+Intervals end at steps 20, 40, 80, 160, 320 and the end of the record, keeping only interior cut points. With the full Uccle calendar there are six intervals and 14 coordinates. Short intervals near the start allow the early slope to change without forcing a large long-term drift. The basis partitions time for the extra MCMC move only. The model still has an innovation at each step.
+
+Let B contain the normalized interval indicators. Its columns are orthonormal, so each projected standard normal innovation vector has an identity covariance and is independent of its orthogonal complement. With G the lower triangular matrix of ones and H given by H(t,j) = max(t−j,0), the location design for this update is
+
+```text
+X = [1, t, s_level G B, s_slope H B].
+```
+
+The amplitudes are signed and held fixed during this move. H has a zero diagonal because a slope innovation first influences the next level. All other contributions are retained in an offset. Drawing new coordinates and adding the implied differences to the standardized paths preserves the deterministic integrated-slope transition.
+
+For Gaussian observations the move draws from the Gaussian regression conditional with the current observation variances. For GEV observations an elliptical slice step uses that Gaussian conditional as a reference. Its log correction is the exact GEV log likelihood minus the Gaussian working log likelihood, up to a constant. Proposals outside GEV support have zero weight. The ordinary full-path update continues to move the complementary innovation contrasts.
+
+The extra update applies to a single built-in local linear trend with dynamic level and slope, both innovation groups active and Normal initial priors. Other specifications retain their ordinary updates. `slope_update="original"` explicitly disables the extra move for diagnostic experiments. The stored per-channel metric `joint_slope_evaluations` counts proposals used by the move. For a Gaussian channel it is always one.
+
+The paper prior for each initial slope has SD 0.01 °C per season, equivalent to 0.4 °C per decade. The additional step does not tighten it or pool initial slopes. Convergence of the response-specific slopes and shared innovation scales needs separate checks.

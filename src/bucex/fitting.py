@@ -12,6 +12,7 @@ import pandas as pd
 from .models import Model, Channel, MultiSeriesModel
 from .inference import MCMC, Laplace
 from .inference._sampler import run_chain
+from ._version import __version__
 
 
 def _data(y, model, dates):
@@ -50,6 +51,7 @@ def _data(y, model, dates):
             raise ValueError('dates must be unique, increasing, complete and match the data length.')
         if index.tz is not None:
             raise ValueError('Use timezone-naive block dates.')
+        calendar_ns(index)
         if pd.infer_freq(index) is None:
             raise ValueError('dates must form a regular calendar with no missing blocks.')
     return model, data, index
@@ -79,7 +81,24 @@ def prepare_exog(model, steps, exog, index=None):
     return result
 
 
+def calendar_ns(index):
+    """Match the exact nanosecond values in schema-2 archives."""
+    raw = np.asarray(index)
+    ns = raw.astype('datetime64[ns]')
+    if not np.array_equal(ns.astype(raw.dtype), raw):
+        raise ValueError('Dates must be representable as exact nanosecond timestamps.')
+    return ns
+
+
 def target_fingerprint(model, data, index, steps_per_year, exog=None):
+    """Ignore the resolution chosen by pandas for identical timestamps."""
+    raw = np.asarray(index)
+    if raw.dtype.kind == 'M':
+        raw = calendar_ns(raw)
+    return _fingerprint(model, data, raw, steps_per_year, exog)
+
+
+def _fingerprint(model, data, index, steps_per_year, exog=None):
     from .serialization import encode
     h = hashlib.sha256(json.dumps(encode(model), sort_keys=True, allow_nan=False).encode())
     h.update(str(float(steps_per_year)).encode())
@@ -133,7 +152,7 @@ def fit(y, *, model, priors=None, dates=None, exog=None, steps_per_year=None, mc
             {k: np.stack([g['parameters'][k] for g in groups]) for k in groups[0]['parameters']},
             {k: np.stack([g['metrics'][k] for g in groups]) for k in groups[0]['metrics']}, float(steps_per_year), exog[c.name])
     shared = {k: np.stack([row[1][k] for row in output]) for k in output[0][1]}
-    meta = dict(version='1.0.0', mcmc=asdict(mcmc), laplace=asdict(laplace),
+    meta = dict(version=__version__, mcmc=asdict(mcmc), laplace=asdict(laplace),
         chain_ids=list(mcmc.chain_ids), chain_seconds=[r[2] for r in output],
         elapsed_seconds=time.perf_counter()-start, python=platform.python_version(),
         platform=platform.platform(), processor=platform.processor(), exact_target=True,
@@ -151,6 +170,8 @@ def combine_fits(*fits):
     for f in fits:
         if f.metadata['target_fingerprint'] != first.metadata['target_fingerprint']:
             raise ValueError('Cannot combine different data, calendars, models or priors.')
+        if f.metadata['mcmc'].get('slope_update', 'original') != first.metadata['mcmc'].get('slope_update', 'original'):
+            raise ValueError('Different slope updates must be compared separately.')
         if f.draws != first.draws:
             raise ValueError('All chains must have the same retained draw count.')
         if f.metadata['laplace'] != first.metadata['laplace'] or f.metadata['mcmc']['warmup'] != first.metadata['mcmc']['warmup']:

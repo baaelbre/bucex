@@ -64,7 +64,7 @@ def calibrate(config, *, profile='screen', output=Path('results/prior_calibratio
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config',type=Path,default=CONFIG/'main.json')
-    p.add_argument('--profile',choices=('smoke','screen','paper'),default='screen')
+    p.add_argument('--profile',choices=('smoke','pilot','screen','paper','final'),default='screen')
     p.add_argument('--output',type=Path,default=Path('results/prior_calibration'))
     p.add_argument('--seed',type=int,default=19830)
     args=p.parse_args()

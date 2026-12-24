@@ -16,7 +16,7 @@ class APITests(unittest.TestCase):
         self.config=bx.MCMC(draws=4,warmup=2,chains=2,progress=False,seed=19)
 
     def test_public_exports_and_python310_syntax(self):
-        self.assertEqual(bx.__version__,'1.0.0')
+        self.assertEqual(bx.__version__,'1.0.1')
         self.assertFalse(hasattr(bx,'GaussianCopula'))
         root=Path(__file__).resolve().parents[1]
         for directory in ['src','research','examples','tests']:

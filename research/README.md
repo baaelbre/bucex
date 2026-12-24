@@ -1,41 +1,69 @@
-# Reproducing the paper
+# Seasonal Uccle experiments with BUCEX 1.0.1
 
-Replace the existing `research/` folder with this one (keep the old folder
-elsewhere if you need to reproduce previous runs). Do not merge old entry points
-or reuse output directories from incompatible fits.
+The private project is ready for a fresh run. The data cover 539 consecutive meteorological seasons from MAM 1892 to SON 2026. All six responses use the joint initial slope update. The two means have Gaussian observations and the four extremes have GEV observations.
 
-Run from the source-release root after `python -m pip install -e '.[research]'`.
-This folder uses the public BUCEX API for model construction, fitting, prior
-sampling, diagnostics, forecasts, risks and native plotting. It contains no
-sampler implementation and is not imported by the installed package.
+## BIOBOT
 
-## Start here
+Copy the ZIP to your home directory. To keep the job running when you disconnect, start a new session with `tmux new -s bucex101` before the following commands.
 
 ```bash
-# Check execution first; these draws are deliberately too short for inference.
-python -m research.main --profile smoke --workers 1
-
-# Inspect the complete plan without launching it.
-python -m research.paper --profile screen --dry-run
-
-# Run experiments concurrently, with two independent chains per job.
-python -m research.paper --profile screen --jobs 4 --workers 2
+cd ~
+unzip bucex-1.0.1.zip
+cd ~/bucex-1.0.1
+conda activate bastiaan
+bash run_paper.sh smoke
+bash run_paper.sh paper
 ```
 
-The last command uses up to eight chain workers, plus orchestration/plotting
-processes. Increase concurrency only within your CPU and memory allocation.
-For a publication run use `--profile paper --jobs 2 --workers 4` as an example
-of the same eight-worker budget. The full plan contains three structural
-analyses, 23 pooled sensitivities, nine private sensitivities, main/recent
-validation, a pre-2019 refit and prior calibration. `--groups` selects any
-subset: `analyses sensitivity private_sensitivity validation pre2019 priors`.
+The launcher imports this project's own source code and limits numerical-library threads to one per worker. The existing environment needs NumPy, pandas, SciPy, threadpoolctl and Matplotlib. For a new environment, install dependencies from the project root with `python -m pip install -e '.[research]'`.
 
-The orchestrator saves each command and output to
-`results/paper_suite/logs/<profile>/<task>.log`, with a `status.json` recording
-successes and failures. It propagates failures instead of reporting a partly
-completed suite as successful. Reruns reuse compatible completed fits; an
-interrupted chain is restarted, not resumed. Comparison plots are generated
-explicitly after the selected fits finish (commands below).
+The smoke command checks the main analysis with 36 blocks and reopens its archive. The paper command runs the entire suite from the seasonal data and builds the manuscript. These commands use separate output directories. Detach from tmux with Ctrl+B, then D. Reattach with `tmux attach -t bucex101`.
+
+| Command in the extracted directory | Action |
+|---|---|
+| `bash run_paper.sh plan` | Print all 39 paper commands without launching them |
+| `bash run_paper.sh pilot` | Run the main model with four short chains on the complete record |
+| `bash run_paper.sh paper` | Run 39 tasks and build 18 external manuscript PDFs |
+| `JOBS=2 WORKERS=4 bash run_paper.sh paper` | Run two jobs simultaneously, using up to eight chain workers |
+| `bash run_paper.sh figures` | Rebuild the manuscript PDFs and tables using saved paper outputs |
+| `bash run_paper.sh final` | Optional longer version of the entire suite with its own outputs |
+| `bash run_paper.sh figures-final` | Rebuild from the longer suite |
+
+The default is one job with four chain workers. Select the number of simultaneous jobs according to available CPUs and memory. One full-length paper fit stores roughly 2.1 GB of uncompressed state arrays. Plan for tens of GB across the suite and extra space for compressed archives and temporary files. `OUTPUT` sets the output root, for example `OUTPUT=/path/to/scratch/bucex101 bash run_paper.sh paper`. Use the same root when rebuilding figures.
+
+## Monitor progress and check results
+
+From a second terminal in the project directory, use
+
+```bash
+tail -f results/logs/paper/main.log
+cat results/logs/paper/status.json
+cat results/main/paper/slope_diagnostics.csv
+```
+
+The JSON file lists tasks completed in the current invocation. Each log records the command, iterations and any errors. The suite returns a failure if an experiment fails. A rerun with the same options verifies and reuses compatible completed archives. A chain interrupted before the archive was written restarts. Changed settings require a fresh output directory.
+
+`results/main/paper/slope_diagnostics.csv` reports the initial slope, rates after 1, 5 and 10 years, final rate, response-specific slope innovation SDs and the shared slope scale. The table includes rank-normalized split R-hat, bulk and tail ESS, lag-one correlation and bulk ESS divided by total chain seconds including warmup. The very short smoke run omits mixing metrics. `sampler.json` includes the mean number of joint-slope proposals for each series.
+
+Inspect `results/manuscript/paper/tables/diagnostic_flags.csv` for individual parameters or dates with R-hat at least 1.01 or a bulk or tail ESS below 400. Review the initial rates, innovation scales and scientific contrasts separately. Completing the suite alone cannot establish convergence.
+
+The 39 tasks comprise three analyses, 23 pooled sensitivity settings, nine private sensitivity settings, two validation tasks spanning five forecast origins, one pre-2019 refit and one prior calibration. This gives 41 fitted models in the full plan. The optional constant-linear benchmark has no dynamic slope and runs separately.
+
+## Direct Python commands
+
+The rest of this guide shows the Python entry points. Activate the environment and run the following in the project root when working without the shell launcher.
+
+```bash
+export PYTHONPATH="$PWD/src"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m research.paper --profile paper --dry-run
+python -m research.check_fit results/main/paper
+python -m research.regenerate_paper --run results/main/paper --out results/manuscript/paper --require-all
+```
+
+Use the last two commands only after the relevant fits have completed. The manuscript builder places figure PDFs in `figures/`, numerical results in `tables/` and an inventory in `index.csv` inside the chosen destination. Without `--require-all`, it reports any missing sibling fits and builds the available panels. Paper figures defined directly in the manuscript require no separate PDF.
+
+The Python suite writes to `results/` by default. Select individual task groups with `--groups` and any combination of `analyses`, `sensitivity`, `private_sensitivity`, `validation`, `pre2019` and `priors`. The paper model, prior scales and simulation sizes live in `research/config/main.json`.
 
 ## Three seasonal analyses
 
@@ -64,7 +92,7 @@ with a different configuration, input data or sampling profile.
 
 ## Reference settings
 
-The seasonal calibration is `(A_level, A_slope, A_seasonal)=(.1,.002,.1)`.
+The joint slope update changes the sampling step and keeps the initial-rate prior at 0.01 °C per season (0.4 °C per decade). The seasonal calibration is `(A_level, A_slope, A_seasonal)=(.1,.002,.1)`.
 Initial level and seasonal-contrast SDs are 10°C; initial-rate SD is .01°C per
 season. The squared geometric-mean observation scale has an IG(2,2) prior;
 seasonal log-scale contrast SD is .3 and GEV shape SD is .3. Private fits use
@@ -73,8 +101,10 @@ Normal amplitude priors with the same fixed SDs, without private hyperpriors.
 | Profile | Chains | Retained per chain | Warmup per chain | Record |
 |---|---:|---:|---:|---|
 | smoke | 2 | 4 | 2 | First 36 blocks; workflow check only |
+| pilot | 4 | 1,200 | 400 | Full specified record |
 | screen | 2 | 1,000 | 1,000 | Full specified record |
 | paper | 4 | 4,000 | 2,000 | Full specified record |
+| final | 4 | 8,000 | 4,000 | Full specified record |
 
 All these values are editable in JSON. They are run settings, not convergence
 claims or a guarantee of a particular wall-clock time. The pre-2019 and
@@ -134,9 +164,13 @@ python -m research.compare results/main/screen results/private/screen \
   results/constant_dispersion/screen --output results/comparisons
 ```
 
-When using `research.paper`, prefix these paths with `results/paper_suite/`.
-Its sensitivity roots are `results/paper_suite/sensitivity` and
-`results/paper_suite/private_sensitivity`; pass those to `--output --compare`.
+To create the extra comparisons for the completed paper profile, run
+
+```bash
+python -m research.compare results/main/paper results/private/paper results/constant_dispersion/paper --output results/comparisons/paper
+python -m research.sensitivity --profile paper --compare
+python -m research.sensitivity --profile paper --config research/config/private_sensitivity.json --output results/private_sensitivity --compare
+```
 
 | Paper material | Output / entry point |
 |---|---|
@@ -234,8 +268,7 @@ incompatible fits are rejected. Private fits can additionally be split by
 across six jobs. Pooling requires every participating channel inside each
 chain. See `docs/parallel.md` for CPU budgets and scheduler-independent usage.
 Machine-specific job files belong in the ignored `local/` or `job_scripts/`
-directories. No environment paths, partitions or BIOBOT launch code are built
-into the package.
+directories. The project launcher is separate from the installed Python package.
 
 ## Data and publication provenance
 
@@ -247,7 +280,6 @@ See `data/README.md` and `data/SOURCES.md` for provenance and access terms.
 The software license does not relicense the observations; do not commit or
 redistribute the private CSV without permission.
 
-Full production fits must be rerun and assessed before updating scientific
-results. Release smoke tests are execution checks only. Keep the saved fits,
+Assess the full production fits before updating scientific results. Release smoke tests are execution checks only. Keep the saved fits,
 resolved JSON, logs and hashes with the publication archive; generated
 research results are intentionally excluded from the software release.

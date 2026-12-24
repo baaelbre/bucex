@@ -14,6 +14,8 @@ ANALYSES = ('main', 'private', 'constant_dispersion')
 
 def export_fit(fit, output, settings, *, include_paths=False):
     """Shared export path for direct fits and combined independent chains."""
+    from .slope_diagnostics import slope_diagnostics
+    slope_diagnostics(fit).to_csv(output/'slope_diagnostics.csv', index=False)
     fit.summary(include_paths=include_paths).to_csv(output/'posterior_summary.csv')
     from bucex.diagnostics import posterior_checks, residual_association
     posterior_checks(fit, draws=settings['check_draws']).to_csv(output/'posterior_checks.csv', index=False)
@@ -23,7 +25,7 @@ def export_fit(fit, output, settings, *, include_paths=False):
 
 
 def run(config, *, profile='screen', output=None, workers=None, chain_id=None,
-        figures=True, channel=None, end=None):
+        figures=True, channel=None, end=None, export=True):
     settings = dict(config['profiles'][profile])
     if workers is not None:
         settings['workers'] = workers
@@ -52,7 +54,8 @@ def run(config, *, profile='screen', output=None, workers=None, chain_id=None,
     mcmc = bx.MCMC(draws=settings['draws'], warmup=settings['warmup'],
         chains=1 if chain_id is not None else settings['chains'],
         workers=1 if chain_id is not None else settings['workers'],
-        chain_ids=(chain_id,) if chain_id is not None else None, seed=config['seed'])
+        chain_ids=(chain_id,) if chain_id is not None else None, seed=config['seed'],
+        slope_update=config.get('slope_update', 'joint'))
     laplace = bx.Laplace(**config['laplace'])
     resolved = {'config': config, 'profile': profile, 'settings': settings, 'mcmc': asdict(mcmc),
                 'end': end, 'bucex_version': bx.__version__, 'data_sha256': hashlib.sha256(data.to_csv().encode()).hexdigest()}
@@ -60,22 +63,31 @@ def run(config, *, profile='screen', output=None, workers=None, chain_id=None,
     serialized = json.dumps(resolved, sort_keys=True, indent=2)
     if record.exists() and json.loads(record.read_text()) != json.loads(serialized):
         raise ValueError(f'{output} belongs to a different run. Use a new output directory.')
-    record.write_text(serialized+'\n')
-    data.to_csv(output/'observations.csv')
     archive = output/'fit.bucex'
     if archive.exists():
+        from .check_fit import verify_run
         fit = bx.load(archive)
+        verify_run(output, fit)
     else:
+        if not record.exists() and (output/'observations.csv').exists():
+            raise ValueError(f'{output} has observations without a run record. Choose a new directory.')
+        record.write_text(serialized+'\n')
+        data.to_csv(output/'observations.csv')
         print(f'{config["name"]}: {len(data)} blocks, {len(data.columns)} channels, '
-              f'{mcmc.chains} chains, {mcmc.warmup} warmup + {mcmc.draws} retained; {output}', flush=True)
+              f'slope update {mcmc.slope_update}, {mcmc.chains} chains, {mcmc.warmup} warmup + {mcmc.draws} retained; {output}', flush=True)
         fit = bx.fit(data, model=build_model(config), steps_per_year=config['model']['steps_per_year'],
                      mcmc=mcmc, laplace=laplace)
+        if (mcmc.slope_update == 'joint' and config['model']['level'] == 'dynamic'
+                and config['model']['slope'] == 'dynamic'):
+            if any('joint_slope_evaluations' not in c.metrics for c in fit.channels.values()):
+                raise RuntimeError('Joint slope update missing for one or more channels.')
         fit.save(archive)
-    export_fit(fit, output, settings, include_paths=profile == 'paper')
+    if export:
+        export_fit(fit, output, settings, include_paths=profile in ('paper', 'final'))
     if figures:
         from .figures import generate
         generate(fit, config, output, settings)
-    print(f'Saved {archive}', flush=True)
+    print(f'Fit ready at {archive}', flush=True)
     return fit, output
 
 
@@ -83,7 +95,8 @@ def main(default_analysis='main'):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--analysis', choices=ANALYSES, default=default_analysis)
     parser.add_argument('--config', type=Path)
-    parser.add_argument('--profile', choices=('smoke', 'screen', 'paper'), default='screen')
+    parser.add_argument('--profile', choices=('smoke', 'pilot', 'screen', 'paper', 'final'), default='screen')
+    parser.add_argument('--slope-update', choices=('original', 'joint'))
     parser.add_argument('--output', type=Path)
     parser.add_argument('--workers', type=int)
     parser.add_argument('--chain-id', type=int)
@@ -91,6 +104,8 @@ def main(default_analysis='main'):
     parser.add_argument('--no-figures', action='store_true')
     args = parser.parse_args()
     config = load_config(args.config or CONFIG/(args.analysis+'.json'))
+    if args.slope_update:
+        config['slope_update'] = args.slope_update
     run(config, profile=args.profile, output=args.output, workers=args.workers, chain_id=args.chain_id,
         figures=not args.no_figures, channel=args.channel)
 

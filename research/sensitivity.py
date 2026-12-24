@@ -38,10 +38,41 @@ def compare(root, configs):
     from .figures import style, panels, savefig
     import matplotlib.pyplot as plt
     style();root=Path(root)
-    fits={c['name']:bx.load(root/c['name']/'fit.bucex') for c in configs if (root/c['name']/'fit.bucex').exists()}
+    # Load one archive at a time. Only marginal curves need to survive
+    # until the comparison panels are drawn.
+    fits = {}
+    observations = {}
+    rows = []
+    for cfg in configs:
+        variant = cfg['name']
+        archive = root/variant/'fit.bucex'
+        if not archive.exists():
+            continue
+        fit = bx.load(archive)
+        if observations and list(fit.channels) != list(observations):
+            raise ValueError('Sensitivity fits must have the same channels.')
+        fits[variant] = {}
+        for name, c in fit.channels.items():
+            dates, y = observations.setdefault(name, (c.index, c.y))
+            if not np.array_equal(c.index, dates) or not np.array_equal(c.y, y):
+                raise ValueError('Sensitivity fits must use identical observations and calendars.')
+            for kind in ('level', 'slope', 'seasonal', 'risk'):
+                index = dates
+                if kind == 'risk':
+                    spec = configs[0]['risk_thresholds'][name]
+                    ids = dates.month == spec['month']
+                    index = dates[ids]
+                    path = c.risk(spec['threshold'], tail=spec['tail'])[..., ids]
+                else:
+                    path = c.path(kind)
+                    if kind == 'slope':
+                        path *= 10*c.steps_per_year
+                fits[variant][name, kind] = index, bx.summarize(path, configs[0]['plot']['interval'])
+                del path
+        del fit, c
     if not fits:
         raise ValueError('No completed sensitivity fits found.')
-    first=next(iter(fits.values()));names=list(first.channels);rows=[]
+    names = list(observations)
     reference=next((k for k in fits if k.endswith('level_0.1_slope_0.002')),None)
     prefixes={'level_slope':'level_','seasonal':'seasonal_','initial_rate':'initial_slope_',
         'initial_state':'initial_state_','shape':'shape_','dispersion':'variance_scale_',
@@ -57,22 +88,15 @@ def compare(root, configs):
             for name,ax in zip(names,axes):
                 curves=[]
                 for i,variant in enumerate(selected):
-                    f=fits[variant]
-                    if not np.array_equal(f[name].index,first[name].index) or not np.array_equal(f[name].y,first[name].y):
-                        raise ValueError('Sensitivity fits must use identical observations and calendars.')
-                    color=plt.get_cmap('viridis')(i/max(1,len(selected)-1))
-                    kw={}
-                    if kind=='risk':
-                        spec=configs[0]['risk_thresholds'][name]
-                        phase=int(np.flatnonzero(f[name].index[:f[name].model.period].month==spec['month'])[0])
-                        kw=dict(threshold=spec['threshold'],tail=spec['tail'],phase=phase)
-                        path=f[name].risk(spec['threshold'],tail=spec['tail'])[...,phase::f[name].model.period]
-                    else:
-                        path=f[name].path(kind)
-                        if kind=='slope':
-                            path=path*10*f[name].steps_per_year
-                    bx.plot(f,channel=name,type=kind,ax=ax,color=color,label=variant,**kw)
-                    curves.append(path.mean(axis=(0,1)))
+                    dates, curve = fits[variant][name, kind]
+                    color = plt.get_cmap('viridis')(i/max(1, len(selected)-1))
+                    ax.fill_between(dates, curve['lower'], curve['upper'], color=color, alpha=.12, linewidth=0)
+                    ax.plot(dates, curve['mean'], color=color, label=variant, lw=1.3)
+                    ax.set_ylabel({'level':'Level (°C)', 'slope':'Rate (°C/decade)',
+                                   'seasonal':'Seasonal component (°C)', 'risk':'Probability'}[kind])
+                    if kind == 'risk':
+                        ax.set_ylim(0, 1)
+                    curves.append(curve['mean'])
                 rows.append(dict(group=group,channel=name,component=kind,fits=len(selected),
                     units='probability' if kind=='risk' else 'C/decade' if kind=='slope' else 'C',
                     max_mean_path_spread=float(np.ptp(np.stack(curves),axis=0).max())))
@@ -87,7 +111,7 @@ def compare(root, configs):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', type=Path, default=CONFIG/'sensitivity.json')
-    p.add_argument('--profile', choices=('smoke','screen','paper'), default='screen')
+    p.add_argument('--profile', choices=('smoke','pilot','screen','paper','final'), default='screen')
     p.add_argument('--output', type=Path, default=Path('results/sensitivity'))
     p.add_argument('--variant', help='Variant name, or zero-based index for a scheduler array.')
     p.add_argument('--workers', type=int)
@@ -106,7 +130,11 @@ def main():
         if not selected:
             raise ValueError('Unknown sensitivity variant.')
     root.mkdir(parents=True, exist_ok=True)
-    table(configs).to_csv(root/'sensitivity_settings.csv', index=False)
+    # Scheduler jobs may finish simultaneously. Commit one complete table.
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(mode='w', dir=root, suffix='.tmp', delete=False) as tmp:
+        table(configs).to_csv(tmp, index=False)
+    Path(tmp.name).replace(root/'sensitivity_settings.csv')
     for config in selected:
         run(config, profile=args.profile, output=root/config['name'], workers=args.workers, figures=False)
 

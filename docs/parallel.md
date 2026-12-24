@@ -35,7 +35,7 @@ python -m research.main --profile paper --workers 4
 
 Allocate four CPUs for four pooled chains, not six times four. This release
 does not add a nested per-channel process pool. Memory grows with retained
-paths; 4 chains × 4,000 draws × 538 blocks × six response paths is much larger
+paths; 4 chains × 4,000 draws × 539 blocks × six response paths is much larger
 than a smoke run. Estimate memory/runtime on your actual machine before a
 large batch; the refactor does not promise the old wall-clock time.
 
@@ -66,8 +66,7 @@ loads or environment paths are embedded in the package. A local
 
 Combination rejects different data, priors/calendars, draw counts, sampler
 settings or duplicated random streams. Warmup draws are never concatenated.
-This is independent-chain execution, **not checkpoint/resume** of an interrupted
-chain; resume is deliberately outside 1.0.0's API.
+An interrupted chain must be restarted.
 
 ## Sensitivity jobs
 

@@ -10,6 +10,7 @@ from .smoothers import sample_gaussian
 from .paths import finite_start, project_path, laplace_mh
 from .coefficients import coefficients_step, coefficient_prior
 from .observation import observation_step
+from .slope import SlopeBlock, joint_trend
 from ._shared import _half_normal_gig_log_multiplier
 
 
@@ -83,7 +84,7 @@ def initialize(channel, y, exog, rng, shared):
     raise ValueError(f'{channel.name}: cannot construct a finite initial state; check fixed parameters and support.')
 
 
-def step(state, shared, controls, rng):
+def step(state, shared, controls, rng, slope_block=None):
     b, op = state.compiled, state.observation_params()
     F, Q, H, offset = b.ncp_transition, b.ncp_covariance, b.path_design(state.theta), b.offset(state.theta)
     metric = {}
@@ -98,6 +99,8 @@ def step(state, shared, controls, rng):
             state.theta[g.coefficient] *= -1
             state.z[:, g.state_slice] *= -1
     observation_step(state, rng)
+    if slope_block is not None:
+        metric['joint_slope_evaluations'] = slope_block.update(state, rng)
     metric['log_likelihood'] = float(np.sum(state.obs.logpdf(state.y, state.location(), state.observation_params())))
     if not np.isfinite(metric['log_likelihood']):
         raise FloatingPointError(f'{state.name}: nonfinite exact likelihood.')
@@ -129,11 +132,13 @@ def run_chain(payload):
     shared = {name: prior.sd for name, prior in pooling.items()}
     with threadpool_limits(limits=1):
         states = [initialize(c, data[c.name], exog[c.name], rng, shared) for c in model.channels]
+        blocks = {s.name: SlopeBlock(s) for s in states
+                  if mcmc.slope_update == 'joint' and joint_trend(s.model) is not None}
         saved = {s.name: dict(states=np.empty((mcmc.draws, len(s.y)+1, s.compiled.state_dim)),
                     parameters={k: np.empty(mcmc.draws) for k in parameter_values(s)}, metrics={}) for s in states}
         scales = {name: np.empty(mcmc.draws) for name in shared}
         for iteration in range(mcmc.warmup+mcmc.draws):
-            metrics = {s.name: step(s, shared, controls, rng) for s in states}
+            metrics = {s.name: step(s, shared, controls, rng, blocks.get(s.name)) for s in states}
             for name in shared:
                 amplitudes = [s.theta[g.coefficient] for s in states for g in s.compiled.groups if g.name == name]
                 anchor = pooling[name].sd

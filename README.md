@@ -1,21 +1,26 @@
-# BUCEX 1.0.0
+# BUCEX 1.0.1
 
-**Bayesian structural time series for (environmental) means and extremes.**
-BUCEX combines additive latent components with Gaussian or generalized
-extreme-value (GEV) observations. It's both possible to fit univariate series as well as related series
-via a pooling approach: since the original application was the bulk and both tails of the seasonal temperature distribution,
-we allow these series to inform each other via the innovation prior. We call these different, related (Gaussian or GEV) responses "channels".
+BUCEX fits Bayesian structural time series to means and extremes. Specify additive latent components and a Gaussian or generalized extreme-value (GEV) observation model for each response. Related series can share innovation scales while retaining distinct level, slope and seasonal paths.
 
-The package uses standard a non-centred state representation since the application is on climatic time series. Gaussian paths use FFBS;
-whereas GEV paths use a Laplace/FFBS proposal that we correct with a Metropolis–Hastings correction.
-Inference is fully Bayesian and works with a block Gibbs sampler: always check convergence and MC errors.
+The default sampler updates the initial level and slope jointly with grouped innovations for each eligible dynamic trend. This extra step leaves the model and priors unchanged. Gaussian paths use FFBS. GEV paths use a Laplace/FFBS proposal with a Metropolis–Hastings correction. See [the inference notes](docs/inference.md) for details.
+
+## Run the seasonal paper experiments
+
+In the private project ZIP, activate your Python environment and run these commands from the extracted directory.
+
+```bash
+bash run_paper.sh smoke
+bash run_paper.sh paper
+```
+
+The first command checks the main workflow. The second runs the full suite with four workers, then creates the manuscript PDFs under `results/manuscript/paper/figures/`. Use `bash run_paper.sh figures` to recreate them from the saved draws. The launcher uses the local source and needs no prior fits. See [the research guide](research/README.md) for the BIOBOT commands, parallelism and diagnostics.
 
 ## Install
 
-You'll need Python 3.10 or later. From this source release:
+Use Python 3.10 or later. To install in a new environment with plotting support, run
 
 ```bash
-python -m pip install -e .
+python -m pip install -e '.[research]'
 ```
 
 NumPy, SciPy, pandas and threadpoolctl are core dependencies. Matplotlib is
@@ -92,7 +97,7 @@ model = bx.Model(bx.Gaussian(), [level, cycle])
 Components need distinct names and output names. Multiple seasonalities or
 regression blocks can use custom names. Do not add redundant intercepts
 without considering identifiability. Cycle period and damping are fixed
-configuration values in 1.0.0, not estimated parameters.
+configuration values.
 
 ## Regression and time-varying coefficients
 
@@ -234,8 +239,8 @@ Separate jobs can use distinct `chain_ids`, then `bx.combine_fits` combines
 compatible independent chains. Numerical worker threads are limited to one.
 See [docs/parallel.md](docs/parallel.md) for complete commands.
 
-[research/README.md](research/README.md) documents the main analysis, monthly
-blocks, private priors, constant dispersion, their combined comparison,
+[research/README.md](research/README.md) documents the seasonal analysis,
+private priors, constant dispersion, their combined comparison,
 JSON sensitivity, prior calibration, the 2019 refit and validation. Scientific
 choices live there; the installed package imports none of that code.
 

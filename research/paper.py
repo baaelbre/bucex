@@ -34,8 +34,8 @@ def commands(profile, root, workers, groups):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--profile',choices=('smoke','screen','paper'),default='screen')
-    p.add_argument('--output',type=Path,default=Path('results/paper_suite'))
+    p.add_argument('--profile',choices=('smoke','pilot','screen','paper','final'),default='screen')
+    p.add_argument('--output',type=Path,default=Path('results'))
     p.add_argument('--groups',nargs='+',choices=('analyses','sensitivity','private_sensitivity','validation','pre2019','priors'),
                    default=['analyses','sensitivity','private_sensitivity','validation','pre2019','priors'])
     p.add_argument('--workers',type=int,default=2,help='Chain processes per fitting job.')
@@ -52,6 +52,8 @@ def main():
         return
     logroot=args.output/'logs'/args.profile
     logroot.mkdir(parents=True,exist_ok=True)
+    status=logroot/'status.json'
+    status.write_text('[]\n')
     def execute(task):
         name,command=task
         log=logroot/(name+'.log')
@@ -65,10 +67,12 @@ def main():
         for future in as_completed(futures):
             result=future.result();results.append(result)
             print(f'{result["name"]}: exit {result["exit_code"]}; {result["log"]}',flush=True)
-            (logroot/'status.json').write_text(json.dumps(results,indent=2)+'\n')
+            tmp=status.with_suffix('.tmp')
+            tmp.write_text(json.dumps(results,indent=2)+'\n')
+            tmp.replace(status)
     if any(r['exit_code'] for r in results):
         raise SystemExit('Some experiments failed; see logs and status.json. Completed fits are reusable.')
-    print('Fits complete. Regenerate sensitivity/comparison figures with research.sensitivity --compare and research.compare.')
+    print(f'Completed {len(results)} tasks. See {logroot}/status.json.')
 
 
 if __name__=='__main__': main()

@@ -12,8 +12,11 @@ class MCMC:
     chain_ids: tuple[int, ...] | None = None
     progress: bool = True
     progress_every: int = 100
+    slope_update: str = 'joint'
 
     def __post_init__(self):
+        if self.slope_update not in ('original', 'joint'):
+            raise ValueError("slope_update must be 'original' or 'joint'.")
         for name in ("draws", "chains", "workers", "progress_every"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:

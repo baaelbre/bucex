@@ -27,7 +27,7 @@ def main():
     import pandas as pd
     first = next(iter(result.channels.values()))
     pd.DataFrame({name:c.y for name,c in result.channels.items()}, index=first.index).to_csv(args.output/'observations.csv')
-    export_fit(result,args.output,record['settings'],include_paths=record['profile'] == 'paper')
+    export_fit(result,args.output,record['settings'],include_paths=record['profile'] in ('paper', 'final'))
     if not args.no_figures:
         from .figures import generate
         generate(result, record['config'], args.output, record['settings'])

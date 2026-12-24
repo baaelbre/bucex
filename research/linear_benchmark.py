@@ -13,7 +13,7 @@ from .figures import style, panels, savefig
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config',type=Path,default=CONFIG/'linear_benchmark.json')
-    p.add_argument('--profile',choices=('smoke','screen','paper'),default='screen')
+    p.add_argument('--profile',choices=('smoke','pilot','screen','paper','final'),default='screen')
     p.add_argument('--output',type=Path,default=Path('results/linear_benchmark'))
     p.add_argument('--workers',type=int)
     args=p.parse_args();config=load_config(args.config)

@@ -121,7 +121,7 @@ def validate_origins(config, *, profile='screen', output=Path('results/validatio
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--config', type=Path, default=CONFIG/'main.json')
-    p.add_argument('--profile', choices=('smoke','screen','paper'), default='screen')
+    p.add_argument('--profile', choices=('smoke','pilot','screen','paper','final'), default='screen')
     p.add_argument('--output', type=Path, default=Path('results/validation'))
     p.add_argument('--workers', type=int)
     p.add_argument('--origin', help='One configured or custom block-end origin.')

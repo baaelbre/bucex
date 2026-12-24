@@ -107,23 +107,29 @@ def summary(fit, *, interval=.95, include_paths=False):
     from .results import summarize
     values = {f'{name}.{key}': v for name, c in fit.channels.items() for key, v in c.parameters.items()}
     values.update({f'tau.{k}': v for k, v in fit.shared_scales.items()})
+    rows = []
+
+    def add(key, v):
+        if not np.all(np.isfinite(v)):
+            raise ValueError(f'Nonfinite posterior values for {key}.')
+        s = summarize(v, interval)
+        rows.append(dict(parameter=key, **{k: float(x) for k, x in s.items()},
+            sd=float(np.std(v)), rhat=rhat(v), ess_bulk=ess_bulk(v), ess_tail=ess_tail(v)))
+
+    for key, v in values.items():
+        add(key, v)
+    # Stream each state slice. A view of a single date in a dictionary can
+    # otherwise keep a whole time-by-draw path resident for every component.
     for name, c in fit.channels.items():
         seen = []
         for component, row in c.compiled.outputs.items():
             if any(np.array_equal(row, previous) for previous in seen):
                 continue
             seen.append(row)
-            array = c.path(component)
-            times = range(array.shape[-1]) if include_paths else [array.shape[-1]-1]
+            times = range(len(c.y)) if include_paths else [len(c.y)-1]
             for t in times:
-                values[f'{name}.{component}[t={t+1}]'] = array[:, :, t]
-    rows = []
-    for key, v in values.items():
-        if not np.all(np.isfinite(v)):
-            raise ValueError(f'Nonfinite posterior values for {key}.')
-        s = summarize(v, interval)
-        rows.append(dict(parameter=key, **{k: float(x) for k, x in s.items()},
-            sd=float(np.std(v)), rhat=rhat(v), ess_bulk=ess_bulk(v), ess_tail=ess_tail(v)))
+                values_t = np.einsum('cdi,i->cd', c.states[:, :, t+1], row[t])
+                add(f'{name}.{component}[t={t+1}]', values_t)
     return pd.DataFrame(rows).set_index('parameter')
 
 
