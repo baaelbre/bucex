@@ -134,13 +134,13 @@ See also the [Stan diagnostic definitions](https://mc-stan.org/docs/reference-ma
 
 ## Joint initial slope update
 
-In BUCEX 1.0.1, `MCMC(slope_update="joint")` is the default. The sampler retains its full innovations sweep and ordinary coefficient and observation updates. It then updates the following coordinates together before drawing the shared scales.
+The seasonal suite sets `slope_update="joint_laplace"` in `research/config/main.json`. The library default for standalone fits is `MCMC(slope_update="joint")`. The sampler retains its full innovations sweep and ordinary coefficient and observation updates. It then updates the following coordinates together before drawing the shared scales.
 
 - The time-zero level and slope of one channel.
-- A normalized sum of standardized level innovations for each interval.
+- A normalized sum of standardized level innovations for each interval, when level innovations are active.
 - A normalized sum of standardized slope innovations for each interval.
 
-Intervals end at steps 20, 40, 80, 160, 320 and the end of the record, keeping only interior cut points. With the full Uccle calendar there are six intervals and 14 coordinates. Short intervals near the start allow the early slope to change without forcing a large long-term drift. The basis partitions time for the extra MCMC move only. The model still has an innovation at each step.
+Intervals end at steps 20, 40, 80, 160, 320 and the end of the record, keeping only interior cut points. With the full Uccle calendar there are six intervals, giving 14 coordinates for the local linear model and eight for the smooth model. Short intervals near the start allow the early slope to change without forcing a large long-term drift. The basis partitions time for the extra MCMC move only. The model still has an innovation at each step.
 
 Let B contain the normalized interval indicators. Its columns are orthonormal, so each projected standard normal innovation vector has an identity covariance and is independent of its orthogonal complement. With G the lower triangular matrix of ones and H given by H(t,j) = max(t−j,0), the location design for this update is
 
@@ -148,10 +148,18 @@ Let B contain the normalized interval indicators. Its columns are orthonormal, s
 X = [1, t, s_level G B, s_slope H B].
 ```
 
-The amplitudes are signed and held fixed during this move. H has a zero diagonal because a slope innovation first influences the next level. All other contributions are retained in an offset. Drawing new coordinates and adding the implied differences to the standardized paths preserves the deterministic integrated-slope transition.
+For a smooth trend the level block is omitted, giving X = [1, t, s_slope H B]. The amplitudes are signed and held fixed during this move. H has a zero diagonal because a slope innovation first influences the next level. All other contributions are retained in an offset. Drawing new coordinates and adding the implied differences to the standardized paths preserves the deterministic integrated-slope transition.
 
-For Gaussian observations the move draws from the Gaussian regression conditional with the current observation variances. For GEV observations an elliptical slice step uses that Gaussian conditional as a reference. Its log correction is the exact GEV log likelihood minus the Gaussian working log likelihood, up to a constant. Proposals outside GEV support have zero weight. The ordinary full-path update continues to move the complementary innovation contrasts.
+For Gaussian observations the move draws from the Gaussian regression conditional with the current observation variances. For GEV observations both options use an elliptical slice step. The `joint` option uses that Gaussian regression conditional as a reference. Its log correction is the exact GEV log likelihood minus the Gaussian working log likelihood, up to a constant.
 
-The extra update applies to a single built-in local linear trend with dynamic level and slope, both innovation groups active and Normal initial priors. Other specifications retain their ordinary updates. `slope_update="original"` explicitly disables the extra move for diagnostic experiments. The stored per-channel metric `joint_slope_evaluations` counts proposals used by the move. For a Gaussian channel it is always one.
+The paper option `joint_laplace` builds a Gaussian reference with mean m and precision P from the conditional GEV log posterior in prior-standardized coordinates w. Its deterministic starting point, support repair, curvature regularization and fallback depend only on the data and the quantities held fixed during this move. The log weight used in the slice step is, up to an additive constant,
+
+```text
+log L_GEV(w) − wᵀw / 2 + (w − m)ᵀ P (w − m) / 2.
+```
+
+This divides the exact conditional density by the reference density. The GEV likelihood is evaluated at the full location for each proposal. The reference may be approximate without changing the target. The separate Laplace/FFBS full-path proposal keeps its Metropolis–Hastings correction. Proposals outside GEV support have zero weight. The ordinary full-path update continues to move the complementary innovation contrasts.
+
+The extra update applies to a single built-in local linear trend with active slope innovations and Normal initial priors. A smooth trend qualifies. The estimated constant-rate model uses its ordinary coefficient updates. Other specifications retain their ordinary updates. `slope_update="original"` explicitly disables the extra move for diagnostic experiments. The stored per-channel metric `joint_slope_evaluations` counts proposals used by the move. For a Gaussian channel it is always one. The `joint_slope_reference_*` diagnostics report the optimization and any fallback or curvature regularization for the GEV slice update.
 
 The paper prior for each initial slope has SD 0.01 °C per season, equivalent to 0.4 °C per decade. The additional step does not tighten it or pool initial slopes. Convergence of the response-specific slopes and shared innovation scales needs separate checks.

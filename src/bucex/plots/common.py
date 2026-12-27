@@ -2,7 +2,7 @@ import numpy as np
 from scipy.stats import gaussian_kde
 from ..results import summarize
 
-COLORS = {'TX': '#24658a', 'TN': '#a44839'}
+COLORS = {'TX': '#bf302a', 'TN': '#2065a2'}
 
 
 def _axis(ax):

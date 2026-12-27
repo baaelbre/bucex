@@ -43,8 +43,8 @@ def validate(c):
     _keys(c['laplace'], ('max_iterations', 'tolerance', 'mh_steps', 'curvature_floor', 'maximum_variance'), 'laplace')
     _keys(c['validation'], ('origins', 'recent_origins', 'years', 'intervals'), 'validation')
     _keys(c['plot'], ('format', 'dpi', 'interval'), 'plot')
-    if c.get('slope_update', 'joint') not in ('original', 'joint'):
-        raise ValueError('slope_update must be original or joint.')
+    if c.get('slope_update', 'joint') not in ('original', 'joint', 'joint_laplace'):
+        raise ValueError('slope_update must be original, joint or joint_laplace.')
     if c['pooling'] not in {'shared', 'private'}:
         raise ValueError('pooling must be shared or private (fixed Normal SDs).')
     if any(s not in SERIES for s in c['data']['series']) or len(set(c['data']['series'])) != len(c['data']['series']):
@@ -67,17 +67,19 @@ def build_model(c):
     p, m = c['priors'], c['model']
     priors = bx.Priors(initial_level=bx.Normal(0, p['initial_level_sd']),
         initial_slope=bx.Normal(0, p['initial_slope_sd']), initial_seasonal=bx.Normal(0, p['initial_seasonal_sd']),
-        level=bx.Normal(0, p['level_sd']), slope=bx.Normal(0, p['slope_sd']), seasonal=bx.Normal(0, p['seasonal_sd']),
+        level=bx.Normal(0,p['level_sd']) if m['level']=='dynamic' else bx.Fixed(0.), slope=bx.Normal(0, p['slope_sd']), seasonal=bx.Normal(0, p['seasonal_sd']),
         variance=bx.InverseGamma(p['variance_shape'], p['variance_scale']), shape=bx.Normal(0, p['xi_sd']))
-    components = (bx.LocalLinearTrend(m['level'], m['slope']), bx.DummySeasonal(m['period'], m['seasonal']))
+    trend = (bx.integrated_random_walk() if (m['level'], m['slope']) == ('static', 'dynamic')
+             else bx.LocalLinearTrend(m['level'], m['slope']))
     scale = bx.SeasonalScale(m['period'], m['scale_prior_sd']) if m['seasonal_scale'] else None
-    channels = []
+    laws = {}
     for name in c['data']['series']:
-        obs = bx.Gaussian(scale) if name.endswith('m') else bx.GEV('lower' if name.endswith('n') else 'upper', scale)
-        channels.append(bx.Channel(name, bx.Model(obs, components, priors)))
+        laws[name] = (bx.Gaussian(scale) if name.endswith('m') else
+                      bx.GEV('lower' if name.endswith('n') else 'upper', scale))
     pooling = None
     if c['pooling'] == 'shared':
-        shared = {comp: bx.HalfNormal(p[comp+'_sd']) for comp, key in
-            [('level', 'level'), ('slope', 'slope'), ('seasonal', 'seasonal')] if m[key] == 'dynamic'}
-        pooling = bx.Pooling(**shared) if shared else None
-    return bx.MultiSeriesModel(channels, pooling)
+        pooled = {k: bx.HalfNormal(p[k+'_sd']) for k in ('level','slope','seasonal')
+                  if m[k] == 'dynamic'}
+        pooling = bx.Pooling(**pooled) if pooled else None
+    return bx.structural_model(laws, period=m['period'], trend=trend,
+                               seasonal=m['seasonal'], priors=priors, pooling=pooling)

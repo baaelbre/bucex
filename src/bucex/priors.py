@@ -52,8 +52,8 @@ class Fixed:
 class Priors:
     """Priors for one response, in observation units and per observation step.
 
-    The defaults are the seasonal temperature paper calibration, not universal
-    defaults for arbitrary units. Initial seasonal SD is on orthonormal
+    These defaults retain the original local linear trend calibration.
+    Specify scales explicitly for other models or measurement units. Initial seasonal SD is on orthonormal
     zero-sum contrasts. Variance is the squared baseline observation scale.
     Shape is the EVT xi convention, with no artificial truncation.
     """

@@ -15,8 +15,8 @@ class MCMC:
     slope_update: str = 'joint'
 
     def __post_init__(self):
-        if self.slope_update not in ('original', 'joint'):
-            raise ValueError("slope_update must be 'original' or 'joint'.")
+        if self.slope_update not in ('original', 'joint', 'joint_laplace'):
+            raise ValueError("slope_update must be 'original', 'joint' or 'joint_laplace'.")
         for name in ("draws", "chains", "workers", "progress_every"):
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:

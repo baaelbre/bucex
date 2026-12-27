@@ -1,0 +1,25 @@
+{
+  "base": "main.json",
+  "smooth_multipliers": [
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0
+  ],
+  "comparison_year": 1980,
+  "record_origin": "2019-05-31",
+  "record_thresholds": [
+    35.0,
+    36.8,
+    39.7
+  ],
+  "predictive_seed": 110731,
+  "seasonal_multipliers": [
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0
+  ]
+}

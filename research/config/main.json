@@ -1,6 +1,6 @@
 {
   "name": "main",
-  "description": "Seasonal Gaussian/GEV channels with shared half-normal innovation scales.",
+  "description": "Uccle integrated random walk with seasonal location and scale.",
   "data": {
     "source": "research/data/Uccle_summaries.csv",
     "series": [
@@ -15,7 +15,7 @@
   "model": {
     "period": 4,
     "steps_per_year": 4,
-    "level": "dynamic",
+    "level": "static",
     "slope": "dynamic",
     "seasonal": "dynamic",
     "seasonal_scale": true,
@@ -25,8 +25,7 @@
     "initial_level_sd": 10.0,
     "initial_slope_sd": 0.01,
     "initial_seasonal_sd": 10.0,
-    "level_sd": 0.1,
-    "slope_sd": 0.002,
+    "slope_sd": 0.0025,
     "seasonal_sd": 0.1,
     "variance_shape": 2.0,
     "variance_scale": 2.0,
@@ -38,11 +37,11 @@
       "draws": 4,
       "warmup": 2,
       "chains": 2,
-      "workers": 1,
+      "workers": 2,
       "predictive_draws": 80,
       "prior_draws": 100,
       "check_draws": 30,
-      "max_blocks": 36
+      "max_blocks": null
     },
     "pilot": {
       "draws": 1200,
@@ -153,6 +152,6 @@
     "dpi": 180,
     "interval": 0.95
   },
-  "seed": 10001,
-  "slope_update": "joint"
+  "seed": 110001,
+  "slope_update": "joint_laplace"
 }

@@ -101,6 +101,8 @@ def step(state, shared, controls, rng, slope_block=None):
     observation_step(state, rng)
     if slope_block is not None:
         metric['joint_slope_evaluations'] = slope_block.update(state, rng)
+        metric.update({key.replace('coefficient_', 'joint_slope_'): value
+                       for key, value in slope_block.metrics.items()})
     metric['log_likelihood'] = float(np.sum(state.obs.logpdf(state.y, state.location(), state.observation_params())))
     if not np.isfinite(metric['log_likelihood']):
         raise FloatingPointError(f'{state.name}: nonfinite exact likelihood.')
@@ -132,8 +134,9 @@ def run_chain(payload):
     shared = {name: prior.sd for name, prior in pooling.items()}
     with threadpool_limits(limits=1):
         states = [initialize(c, data[c.name], exog[c.name], rng, shared) for c in model.channels]
-        blocks = {s.name: SlopeBlock(s) for s in states
-                  if mcmc.slope_update == 'joint' and joint_trend(s.model) is not None}
+        slope_controls = controls if mcmc.slope_update == 'joint_laplace' else None
+        blocks = {s.name: SlopeBlock(s, slope_controls) for s in states
+                  if mcmc.slope_update in ('joint', 'joint_laplace') and joint_trend(s.model) is not None}
         saved = {s.name: dict(states=np.empty((mcmc.draws, len(s.y)+1, s.compiled.state_dim)),
                     parameters={k: np.empty(mcmc.draws) for k in parameter_values(s)}, metrics={}) for s in states}
         scales = {name: np.empty(mcmc.draws) for name in shared}

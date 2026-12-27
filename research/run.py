@@ -1,15 +1,36 @@
-"""python -m research.run --analysis main --profile screen --workers 2"""
+"""Fit and export a single structural specification."""
 from __future__ import annotations
-import argparse
 from dataclasses import asdict
 import hashlib
 import json
 from pathlib import Path
 import bucex as bx
-from .configuration import CONFIG, build_model, load_config
+from .configuration import build_model
 from .data import ROOT, load_summaries
 
-ANALYSES = ('main', 'private', 'constant_dispersion')
+
+
+def check_update(fit, config):
+    """Check the actual kernel traces for a dynamic research trend."""
+    mode = config.get('slope_update', 'joint')
+    if mode == 'original' or config['model']['slope'] != 'dynamic':
+        return
+    import numpy as np
+    if mode != fit.metadata['mcmc']['slope_update']:
+        raise RuntimeError('The requested and stored slope updates disagree.')
+    for name, channel in fit.channels.items():
+        required = ['joint_slope_evaluations']
+        gev = channel.model.observation.name == 'gev'
+        if mode == 'joint_laplace' and gev:
+            required += ['joint_slope_reference_' + field for field in
+                         ('converged', 'iterations', 'fallback', 'regularized', 'support_repaired')]
+        for field in required:
+            v = np.asarray(channel.metrics.get(field, []))
+            if v.shape != (fit.chains, fit.draws) or not np.isfinite(v).all():
+                raise RuntimeError(f'{name} has missing or invalid {field}.')
+        count = channel.metrics['joint_slope_evaluations']
+        if (count < 1).any() or (not gev and (count != 1).any()):
+            raise RuntimeError(f'{name} has incorrect joint slope evaluation counts.')
 
 
 def export_fit(fit, output, settings, *, include_paths=False):
@@ -25,7 +46,7 @@ def export_fit(fit, output, settings, *, include_paths=False):
 
 
 def run(config, *, profile='screen', output=None, workers=None, chain_id=None,
-        figures=True, channel=None, end=None, export=True):
+        figures=False, channel=None, end=None, export=True):
     settings = dict(config['profiles'][profile])
     if workers is not None:
         settings['workers'] = workers
@@ -77,38 +98,13 @@ def run(config, *, profile='screen', output=None, workers=None, chain_id=None,
               f'slope update {mcmc.slope_update}, {mcmc.chains} chains, {mcmc.warmup} warmup + {mcmc.draws} retained; {output}', flush=True)
         fit = bx.fit(data, model=build_model(config), steps_per_year=config['model']['steps_per_year'],
                      mcmc=mcmc, laplace=laplace)
-        if (mcmc.slope_update == 'joint' and config['model']['level'] == 'dynamic'
-                and config['model']['slope'] == 'dynamic'):
-            if any('joint_slope_evaluations' not in c.metrics for c in fit.channels.values()):
-                raise RuntimeError('Joint slope update missing for one or more channels.')
+        check_update(fit, config)
+        print(f"Saving archive {archive}", flush=True)
         fit.save(archive)
     if export:
+        print(f"Exporting diagnostics to {output}", flush=True)
         export_fit(fit, output, settings, include_paths=profile in ('paper', 'final'))
-    if figures:
-        from .figures import generate
-        generate(fit, config, output, settings)
     print(f'Fit ready at {archive}', flush=True)
     return fit, output
 
 
-def main(default_analysis='main'):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--analysis', choices=ANALYSES, default=default_analysis)
-    parser.add_argument('--config', type=Path)
-    parser.add_argument('--profile', choices=('smoke', 'pilot', 'screen', 'paper', 'final'), default='screen')
-    parser.add_argument('--slope-update', choices=('original', 'joint'))
-    parser.add_argument('--output', type=Path)
-    parser.add_argument('--workers', type=int)
-    parser.add_argument('--chain-id', type=int)
-    parser.add_argument('--channel', choices=('TXm','TNm','TXx','TXn','TNx','TNn'))
-    parser.add_argument('--no-figures', action='store_true')
-    args = parser.parse_args()
-    config = load_config(args.config or CONFIG/(args.analysis+'.json'))
-    if args.slope_update:
-        config['slope_update'] = args.slope_update
-    run(config, profile=args.profile, output=args.output, workers=args.workers, chain_id=args.chain_id,
-        figures=not args.no_figures, channel=args.channel)
-
-
-if __name__ == '__main__':
-    main()

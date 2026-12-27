@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bucex"
-version = "1.0.1"
+version = "1.1.0"
 description = "Bayesian structural time series for environmental means and extremes"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -20,10 +20,13 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Mathematics",
 ]
 
+[project.urls]
+Repository = "https://github.com/baaelbre/bucex"
+
 [project.optional-dependencies]
 plot = ["matplotlib>=3.7"]
 research = ["matplotlib>=3.7"]
-dev = ["build>=1", "matplotlib>=3.7"]
+dev = ["build>=1", "twine>=5", "matplotlib>=3.7"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

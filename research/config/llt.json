@@ -1,0 +1,14 @@
+{
+  "local_level_multipliers": [
+    0.5,
+    1,
+    2
+  ],
+  "local_slope_multipliers": [
+    0.5,
+    1,
+    2
+  ],
+  "local_level_sd": 0.1,
+  "local_slope_sd": 0.002
+}

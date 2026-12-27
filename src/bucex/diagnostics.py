@@ -74,9 +74,9 @@ def ess_bulk(values: Array) -> float:
     variance_plus = (draws - 1.0) / draws * within + between / draws
     if variance_plus <= 0.0:
         return float(chains * draws)
-    rho = np.ones(draws)
-    for lag in range(1, draws):
-        rho[lag] = 1.0 - (within - np.mean(autocov[:, lag])) / variance_plus
+    # Average each lag across split chains in a single array operation.
+    rho = 1.0 - (within - np.mean(autocov, axis=0)) / variance_plus
+    rho[0] = 1.0
     pair_sums: list[float] = []
     for lag in range(0, draws - 1, 2):
         pair = rho[lag] + rho[lag + 1]
@@ -189,3 +189,16 @@ def predictive_pit(prediction, observed, *, channel=None):
         raise ValueError('Held-out observations must match all forecast steps.')
     return prediction.models[name].observation.cdf(y, prediction.location[name],
         {'sigma': prediction.sigma[name], 'xi': prediction.xi[name]}).mean(axis=0)
+
+def smoothed_pit(channel):
+    """Average fitted CDFs over chains and draws, on the observation scale.
+
+    Apply norm.ppf to the result to obtain a Q-Q plot of fitted PITs.
+    Values are in-sample, since each observation informs its own latent state.
+    """
+    u = pit(channel)
+    if (u.ndim != 3 or u.shape[-1] != len(channel.y) or
+            not np.isfinite(u).all() or u.min()<0 or u.max()>1):
+        raise ValueError("Invalid conditional PIT draws.")
+    return u.mean(axis=(0,1))
+

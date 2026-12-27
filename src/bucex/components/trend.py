@@ -32,6 +32,16 @@ class LocalLinearTrend:
     initial_level_prior: object = None
     initial_slope_prior: object = None
 
+    @classmethod
+    def smooth(cls, **kwargs):
+        """Discrete integrated random walk. The level follows the preceding slope."""
+        return cls(level_mode="static", trend_mode="dynamic", **kwargs)
+
+    @classmethod
+    def linear(cls, **kwargs):
+        """Estimated intercept and constant slope. No trend innovations."""
+        return cls(level_mode="static", trend_mode="static", **kwargs)
+
     def __post_init__(self):
         mode(self.level_mode)
         mode(self.trend_mode, off=True)

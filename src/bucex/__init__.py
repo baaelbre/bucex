@@ -13,8 +13,11 @@ from .serialization import load, save, register_type
 from .plots import plot, register_plot
 from .risk import window_risk, block_extremes
 
+from .structural import integrated_random_walk, structural_model, prior_change_sd
+from .diagnostics import smoothed_pit
 from ._version import __version__
 __all__ = [
+    'integrated_random_walk', 'structural_model', 'prior_change_sd', 'smoothed_pit',
     'Component', 'ComponentBlock', 'Innovation', 'Regression', 'Cycle', 'Constant', 'Latent',
     'compile_model', 'compile_parameter', 'register_type', 'register_plot', 'Model', 'Channel', 'MultiSeriesModel', 'LocalLevel', 'LocalLinearTrend',
     'DummySeasonal', 'Gaussian', 'GEV', 'SeasonalScale', 'Normal', 'HalfNormal',

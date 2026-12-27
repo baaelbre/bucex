@@ -1,5 +1,5 @@
-"""Paper analysis: main. All options are handled by research.run."""
-from .run import main
+"""Run the main stage of the Uccle study."""
+from .workflow import run
 
-if __name__ == '__main__':
-    main(default_analysis='main')
+if __name__ == "__main__":
+    run("main")

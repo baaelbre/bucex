@@ -17,3 +17,5 @@ jobs:
           MPLBACKEND: Agg
           OPENBLAS_NUM_THREADS: '1'
       - run: python -m build
+      - run: python examples/integrated_random_walk.py
+      - run: python -m twine check --strict dist/*

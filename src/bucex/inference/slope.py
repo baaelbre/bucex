@@ -11,6 +11,8 @@ import numpy as np
 from ..components import LocalLinearTrend
 from ..priors import Fixed, Normal
 from ._coefficients import gaussian_reference, reference_slice
+from ._reference import coefficient_reference
+from .paths import pseudo_observations
 
 
 @lru_cache(maxsize=8)
@@ -35,14 +37,14 @@ def joint_trend(model):
     if len(trends) != 1:
         return None
     trend = trends[0]
-    if (trend.level_mode, trend.trend_mode) != ('dynamic', 'dynamic'):
+    if trend.trend_mode != 'dynamic':
         return None
     initial = (trend.initial_level_prior or model.priors.initial_level,
                trend.initial_slope_prior or model.priors.initial_slope)
     if not all(isinstance(p, Normal) for p in initial):
         return None
-    scales = (trend.level_prior or model.priors.level, trend.slope_prior or model.priors.slope)
-    if any(isinstance(p, Fixed) and p.value == 0 for p in scales):
+    scale = trend.slope_prior or model.priors.slope
+    if isinstance(scale, Fixed) and scale.value == 0:
         return None
     return trend
 
@@ -50,48 +52,78 @@ def joint_trend(model):
 class SlopeBlock:
     """Cache time-invariant design terms once per chain and channel."""
 
-    def __init__(self, state):
+    def __init__(self, state, controls=None):
+        self.controls = controls
+        self.metrics = {}
         trend = joint_trend(state.model)
         if trend is None:
             raise ValueError('This model has no eligible dynamic local linear trend.')
         prefix = '' if trend.name == 'trend' else trend.name + '.'
         b = state.compiled
         groups = {g.name: g for g in b.groups}
-        if not all(prefix + key in groups for key in ('level', 'slope')):
-            raise ValueError("slope_update='joint' needs both active trend innovations.")
-        self.level = groups[prefix + 'level']
+        # A smooth trend has no level innovation coordinates. The slope
+        # block still updates both initial conditions and the integrated path.
+        self.level = groups.get(prefix + 'level')
         self.rate = groups[prefix + 'slope']
         self.indices = [b.coefficient_names.index(prefix + key)
                         for key in ('initial_level', 'initial_slope')]
         self.initial = b.initial_design[:, self.indices]
         self.B, self.S, self.D = basis(len(state.y))
         self.k = self.B.shape[1]
-        self.mu = np.zeros(2 + 2*self.k)
+        self.rate_start = 2 if self.level is None else 2 + self.k
+        self.mu = np.zeros(self.rate_start + self.k)
         self.sd = np.ones_like(self.mu)
         self.mu[:2] = [b.priors[i].mean for i in self.indices]
         self.sd[:2] = [b.priors[i].sd for i in self.indices]
         self.prior_root = np.diag(self.sd)
 
     def coordinates(self, state):
-        a, b = self.level.state_slice.start, self.rate.state_slice.start
-        return np.r_[state.theta[self.indices],
-                     self.B.T @ np.diff(state.z[:, a]),
-                     self.B.T @ np.diff(state.z[:, b+1])]
+        parts = [state.theta[self.indices]]
+        if self.level is not None:
+            parts.append(self.B.T @ np.diff(state.z[:, self.level.state_slice.start]))
+        parts.append(self.B.T @ np.diff(state.z[:, self.rate.state_slice.start+1]))
+        return np.concatenate(parts)
+
+    def design(self, state):
+        columns = [self.initial]
+        if self.level is not None:
+            columns.append(state.theta[self.level.coefficient] * self.S)
+        columns.append(state.theta[self.rate.coefficient] * self.D)
+        return np.column_stack(columns)
 
     def update(self, state, rng):
         """Draw jointly given signed amplitudes and the complementary paths."""
         old = self.coordinates(state)
-        X = np.column_stack((self.initial, state.theta[self.level.coefficient]*self.S,
-                             state.theta[self.rate.coefficient]*self.D))
+        X = self.design(state)
         offset = state.location() - X @ old
         y = state.y - offset
         op = state.observation_params()
         v = op['sigma']**2
-        m, root, _ = gaussian_reference(X, y, v, self.mu, self.prior_root)
         if getattr(state.obs, 'gaussian_location', False):
+            m, root, _ = gaussian_reference(X, y, v, self.mu, self.prior_root)
             w = m + root @ rng.normal(size=len(m))
             evaluations = 1
+        elif self.controls is not None and state.obs.name == "gev":
+            # A Laplace reference in prior-standardized coordinates.
+            # Use only data and the complement held fixed during this update.
+            # GEV log densities are equivariant under y -> y - offset.
+            response, variance = pseudo_observations(y, y, state.obs, op, self.controls)
+            first = gaussian_reference(X, response, variance, self.mu, self.prior_root)
+            (m, root, precision), self.metrics = coefficient_reference(
+                X, y, state.obs, op, self.mu, self.prior_root, first, self.controls)
+
+            # log p(w) + log L_GEV(w) - log q_L(w), up to a constant.
+            # The full target is evaluated at the original observations.
+            def correction(w):
+                eta = X @ (self.mu + self.sd*w)
+                with np.errstate(over='ignore', invalid='ignore', divide='ignore'):
+                    ll = float(np.sum(state.obs.logpdf(state.y, offset + eta, op)))
+                delta = w - m
+                return ll - .5*(w@w) + .5*(delta@precision@delta) if np.isfinite(ll) else -np.inf
+
+            w, evaluations = reference_slice((old-self.mu)/self.sd, m, root, correction, rng)
         else:
+            m, root, _ = gaussian_reference(X, y, v, self.mu, self.prior_root)
             # The reference conditional is proportional to the block prior
             # times a Gaussian likelihood. Divide out that likelihood exactly.
             def log_ratio(w):
@@ -105,9 +137,10 @@ class SlopeBlock:
 
         new = self.mu + self.sd*w
         delta = new-old
-        a, b = self.level.state_slice.start, self.rate.state_slice.start
         state.theta[self.indices] = new[:2]
-        state.z[1:, a] += self.S @ delta[2:2+self.k]
-        state.z[1:, b] += self.D @ delta[2+self.k:]
-        state.z[1:, b+1] += self.S @ delta[2+self.k:]
+        if self.level is not None:
+            state.z[1:, self.level.state_slice.start] += self.S @ delta[2:self.rate_start]
+        b = self.rate.state_slice.start
+        state.z[1:, b] += self.D @ delta[self.rate_start:]
+        state.z[1:, b+1] += self.S @ delta[self.rate_start:]
         return evaluations
